@@ -270,6 +270,16 @@ static int unpack(const unsigned char *buf, uint64_t psize, const wchar_t *base)
     return err;
 }
 
+static unsigned long long fnv1a(const char *s)
+{
+    unsigned long long h = 1469598103934665603ULL;
+    while (s && *s) {
+        h ^= (unsigned char)*s++;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
 static void fmt_size(char *buf, size_t cap, unsigned long long bytes)
 {
     if (bytes >= 1024ULL * 1024ULL)
@@ -320,10 +330,29 @@ int main(void)
 
     char ver[64] = { 0 };
     int vst = http_get_text(L"version.txt", ver, (int)sizeof(ver));
-    char cur[64] = { 0 };
+    char cur[160] = { 0 };
     int hasStamp = read_local_text(stampPath, cur, (int)sizeof(cur));
 
-    int upToDate = (vst == 200 && hasStamp && haveLocal && strcmp(ver, cur) == 0);
+    /* Stamp = remote version + hash of manifest.txt. This makes an interrupted
+       or stale-CDN update self-heal and also forces a refresh when an older
+       bootstrapper stamped only the version string. */
+    char *mtext = NULL;
+    char stampWant[128] = { 0 };
+    if (vst == 200) {
+        mtext = (char *)malloc(4096);
+        if (mtext) {
+            int mst = http_get_text(L"manifest.txt", mtext, 4096);
+            if (mst == 200) {
+                snprintf(stampWant, sizeof(stampWant), "%s#%016llx", ver, fnv1a(mtext));
+            } else {
+                free(mtext);
+                mtext = NULL;
+            }
+        }
+    }
+
+    int upToDate = (vst == 200 && stampWant[0] && hasStamp && haveLocal &&
+                    strcmp(stampWant, cur) == 0);
     int launch = 0;
 
     if (upToDate) {
@@ -341,9 +370,9 @@ int main(void)
     } else {
         printf("version %s  (local %s)\n", ver, hasStamp ? cur : "-");
 
-        char *mtext = (char *)malloc(4096);
+        if (!mtext) mtext = (char *)malloc(4096);
         if (!mtext) return 1;
-        int mst = http_get_text(L"manifest.txt", mtext, 4096);
+        int mst = (stampWant[0] != 0) ? 200 : http_get_text(L"manifest.txt", mtext, 4096);
         if (mst != 200) {
             free(mtext);
             printf("could not read the file list (http %d)\n", mst);
@@ -359,6 +388,7 @@ int main(void)
             Part parts[MAX_PARTS];
             int np = parse_manifest(mtext, parts, MAX_PARTS);
             free(mtext);
+            mtext = NULL;
             if (np <= 0) {
                 printf("the file list on the server is empty\n\n");
                 printf("press Enter to close\n");
@@ -448,7 +478,9 @@ int main(void)
                 int e = unpack(buf, total, g_base);
                 free(buf);
                 if (e == 0) {
-                    write_local_text(stampPath, ver);
+                    write_local_text(stampPath, stampWant[0] ? stampWant : ver);
+                } else if (e == 4 || e == 5) {
+                    printf("\nSome files are in use. Close Continuum completely, then run KioskProject.exe again.\n\n");
                 }
                 if (mx) { ReleaseMutex(mx); CloseHandle(mx); }
                 DeleteFileW(zipPath);
