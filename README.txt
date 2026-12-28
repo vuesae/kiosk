@@ -24,7 +24,8 @@ what the payload contains
 -------------------------
   python\    private Python 3.12 (embed) + PySide6 6.9.3, numpy, pillow,
              opencv (video backgrounds), cryptography, requests
-  app\       Continuum app source
+  app\       Continuum app source — uses free claude.ai accounts
+             (sessionKey cookie, stored encrypted); no API keys
   README.txt
 
 data is stored in %USERPROFILE%\.continuum (outside the extracted folder),
