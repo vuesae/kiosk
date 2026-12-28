@@ -13,6 +13,7 @@
  */
 #define UNICODE
 #define _UNICODE
+#define _WIN32_WINNT 0x0600
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
@@ -83,7 +84,11 @@ static HINTERNET g_conn;
 static int http_open(const wchar_t *rel, HINTERNET *pReq)
 {
     wchar_t path[MAX_PATH * 2];
-    swprintf(path, MAX_PATH * 2, L"%ls%ls", REPO_PATH, rel);
+    /* Unique query string bypasses stale CDN/proxy caches for version.txt,
+       manifest.txt and the payload parts (raw.githubusercontent.com caches
+       branch URLs for several minutes after a push). */
+    swprintf(path, MAX_PATH * 2, L"%ls%ls?cb=%llu", REPO_PATH, rel,
+             (unsigned long long)GetTickCount64());
 
     HINTERNET hReq = WinHttpOpenRequest(g_conn, L"GET", path, NULL,
                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -91,6 +96,8 @@ static int http_open(const wchar_t *rel, HINTERNET *pReq)
     if (!hReq) return -1;
     DWORD pol = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
     WinHttpSetOption(hReq, WINHTTP_OPTION_REDIRECT_POLICY, &pol, sizeof(pol));
+    WinHttpAddRequestHeaders(hReq, L"Cache-Control: no-cache\r\nPragma: no-cache\r\n",
+                             (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
     if (!WinHttpSendRequest(hReq, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(hReq, NULL)) {
