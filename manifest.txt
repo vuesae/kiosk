@@ -1,5 +1,0 @@
-payload.zip.001 23500000
-payload.zip.002 23500000
-payload.zip.003 23500000
-payload.zip.004 23500000
-payload.zip.005 21364250
