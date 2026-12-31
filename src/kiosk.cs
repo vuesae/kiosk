@@ -65,29 +65,73 @@ static class Program
 
 static class Window
 {
+    const int Max = 3;
+
     public static Form Create(string root)
     {
         var form = new Form { Text = "KioskProject", WindowState = FormWindowState.Maximized,
                               ClientSize = new Size(1500, 900) };
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++)
+        var strip = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(4) };
+        var minus = new Button { Text = "\u2212", AutoSize = true };
+        var plus = new Button { Text = "+", AutoSize = true };
+        var views = new System.Collections.Generic.List<WebView2>();
+
+        // Two panes fill the window; scroll sideways for the rest.
+        Action arrange = () =>
         {
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            int width = Math.Max(500, strip.Width / 2);
+            int height = strip.Height;
+            if (views.Count * width > strip.Width) height -= SystemInformation.HorizontalScrollBarHeight;
+            int offset = strip.AutoScrollPosition.X;
+            for (int i = 0; i < views.Count; i++)
+                views[i].SetBounds(offset + i * width, 0, width, height);
+            strip.AutoScrollMinSize = new Size(views.Count * width, 0);
+            minus.Enabled = views.Count > 1;
+            plus.Enabled = views.Count < Max;
+        };
+
+        Action add = () =>
+        {
             var view = new WebView2
             {
-                Dock = DockStyle.Fill,
                 CreationProperties = new CoreWebView2CreationProperties
-                    { UserDataFolder = Path.Combine(root, "accounts", (i + 1).ToString()) },
+                    { UserDataFolder = Path.Combine(root, "accounts", (views.Count + 1).ToString()) },
                 Source = new Uri("https://claude.ai/")
             };
             view.CoreWebView2InitializationCompleted += (o, e) =>
             {
-                if (!e.IsSuccess) MessageBox.Show(e.InitializationException.Message, "KioskProject");
+                if (!e.IsSuccess && !view.IsDisposed)
+                    MessageBox.Show(e.InitializationException.Message, "KioskProject");
             };
-            grid.Controls.Add(view, i, 0);
-        }
-        form.Controls.Add(grid);
+            views.Add(view);
+            strip.Controls.Add(view);
+            arrange();
+        };
+
+        plus.Click += (o, e) =>
+        {
+            if (views.Count >= Max) return;
+            add();
+            strip.ScrollControlIntoView(views[views.Count - 1]);
+        };
+        // Removes the rightmost pane. Its saved login stays for when it is added back.
+        minus.Click += (o, e) =>
+        {
+            if (views.Count <= 1) return;
+            var last = views[views.Count - 1];
+            views.RemoveAt(views.Count - 1);
+            strip.Controls.Remove(last);
+            last.Dispose();
+            arrange();
+        };
+
+        bar.Controls.Add(minus);
+        bar.Controls.Add(plus);
+        form.Controls.Add(strip);
+        form.Controls.Add(bar);
+        strip.Resize += (o, e) => arrange();
+        form.Load += (o, e) => { for (int i = 0; i < Max; i++) add(); };
         return form;
     }
 }
