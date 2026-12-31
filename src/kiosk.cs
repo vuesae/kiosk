@@ -69,26 +69,38 @@ static class Window
 
     public static Form Create(string root)
     {
-        var form = new Form { Text = "KioskProject", WindowState = FormWindowState.Maximized,
-                              ClientSize = new Size(1500, 900) };
-        var strip = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(4) };
+        // Borderless and maximized covers the whole screen, including the Windows taskbar.
+        var form = new Form { Text = "KioskProject", FormBorderStyle = FormBorderStyle.None,
+                              WindowState = FormWindowState.Maximized };
+        var strip = new Panel { Dock = DockStyle.Fill };
+        var scroll = new HScrollBar { Dock = DockStyle.Bottom };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
+        var close = new Button { Text = "\u2715", AutoSize = true };
         var minus = new Button { Text = "\u2212", AutoSize = true };
         var plus = new Button { Text = "+", AutoSize = true };
         var views = new System.Collections.Generic.List<WebView2>();
 
-        // Two panes fill the window; scroll sideways for the rest.
+        Action place = () =>
+        {
+            int width = Math.Max(500, strip.Width * 2 / 5);
+            for (int i = 0; i < views.Count; i++)
+                views[i].SetBounds(i * width - scroll.Value, 0, width, strip.Height);
+        };
+
+        // Each pane takes two fifths of the screen, so part of the third shows that there is more.
         Action arrange = () =>
         {
-            int width = Math.Max(500, strip.Width / 2);
-            int height = strip.Height;
-            if (views.Count * width > strip.Width) height -= SystemInformation.HorizontalScrollBarHeight;
-            int offset = strip.AutoScrollPosition.X;
-            for (int i = 0; i < views.Count; i++)
-                views[i].SetBounds(offset + i * width, 0, width, height);
-            strip.AutoScrollMinSize = new Size(views.Count * width, 0);
+            int width = Math.Max(500, strip.Width * 2 / 5);
+            int page = Math.Max(1, strip.Width);
+            int over = Math.Max(0, views.Count * width - page);
+            scroll.Value = Math.Min(scroll.Value, over);
+            scroll.Maximum = over + page - 1;
+            scroll.LargeChange = page;
+            scroll.SmallChange = 80;
+            scroll.Enabled = over > 0;
             minus.Enabled = views.Count > 1;
             plus.Enabled = views.Count < Max;
+            place();
         };
 
         Action add = () =>
@@ -113,7 +125,8 @@ static class Window
         {
             if (views.Count >= Max) return;
             add();
-            strip.ScrollControlIntoView(views[views.Count - 1]);
+            scroll.Value = Math.Max(0, scroll.Maximum - scroll.LargeChange + 1);
+            place();
         };
         // Removes the rightmost pane. Its saved login stays for when it is added back.
         minus.Click += (o, e) =>
@@ -128,7 +141,11 @@ static class Window
 
         bar.Controls.Add(minus);
         bar.Controls.Add(plus);
+        bar.Controls.Add(close);
+        close.Click += (o, e) => form.Close();
+        scroll.ValueChanged += (o, e) => place();
         form.Controls.Add(strip);
+        form.Controls.Add(scroll);
         form.Controls.Add(bar);
         strip.Resize += (o, e) => arrange();
         form.Load += (o, e) => { for (int i = 0; i < Max; i++) add(); };
