@@ -82,15 +82,15 @@ static class Window
 
         Action place = () =>
         {
-            int width = Math.Max(500, strip.Width * 2 / 5);
+            int width = Math.Max(1, strip.Width / Max);
             for (int i = 0; i < views.Count; i++)
                 views[i].SetBounds(i * width - scroll.Value, 0, width, strip.Height);
         };
 
-        // Each pane takes two fifths of the screen, so part of the third shows that there is more.
+        // Each pane takes a third of the screen, so all three fit.
         Action arrange = () =>
         {
-            int width = Math.Max(500, strip.Width * 2 / 5);
+            int width = Math.Max(1, strip.Width / Max);
             int page = Math.Max(1, strip.Width);
             int over = Math.Max(0, views.Count * width - page);
             scroll.Value = Math.Min(scroll.Value, over);
